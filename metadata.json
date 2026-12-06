@@ -1,0 +1,6 @@
+{
+  "name": "M7 Sketch",
+  "description": "Draw Anything, Step by Step — AI-powered drawing and sketch-learning app with step-by-step tutorials and interactive practice canvas.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,167 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated M7 Sketch learner profile and progress summary.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the user." },
+        "displayName": { "type": "string", "description": "Full display name of the user." },
+        "email": { "type": "string", "description": "User email address (PII, owner/admin only)." },
+        "photoUrl": { "type": "string", "description": "Optional profile photo URL." },
+        "preferredLanguage": { "type": "string", "enum": ["hi", "en"], "description": "Preferred UI and AI instruction language." },
+        "drawingsCount": { "type": "integer", "description": "Total saved drawings created by the user." },
+        "tutorialsCompletedCount": { "type": "integer", "description": "Total tutorials completed by the user." },
+        "totalXp": { "type": "integer", "description": "Learning progress experience points." },
+        "blocked": { "type": "boolean", "description": "Admin moderation flag; false for active users." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "email", "preferredLanguage", "drawingsCount", "tutorialsCompletedCount", "totalXp", "blocked", "createdAt", "updatedAt"]
+    },
+    "SavedDrawing": {
+      "title": "SavedDrawing",
+      "description": "User's private saved canvas drawing with editable vector strokes.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID." },
+        "title": { "type": "string", "description": "Drawing title." },
+        "tutorialId": { "type": "string", "description": "Optional linked tutorial ID." },
+        "tutorialTitle": { "type": "string", "description": "Optional linked tutorial title." },
+        "status": { "type": "string", "enum": ["in_progress", "completed"], "description": "Drawing completion status." },
+        "strokesJson": { "type": "string", "description": "Serialized vector strokes JSON for resuming edits." },
+        "thumbnailBase64": { "type": "string", "description": "Optional compact Base64 JPEG preview." },
+        "strokeCount": { "type": "integer", "description": "Number of strokes in drawing." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "status", "strokesJson", "strokeCount", "createdAt", "updatedAt"]
+    },
+    "TutorialProgress": {
+      "title": "TutorialProgress",
+      "description": "Per-tutorial step progress for an authenticated learner.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "tutorialId": { "type": "string" },
+        "tutorialTitle": { "type": "string" },
+        "category": { "type": "string" },
+        "difficulty": { "type": "string", "enum": ["beginner", "intermediate", "advanced"] },
+        "currentStep": { "type": "integer" },
+        "totalSteps": { "type": "integer" },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "tutorialId", "tutorialTitle", "category", "difficulty", "currentStep", "totalSteps", "completed", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Server-verified administrator grant record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "grantedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "Tutorial": {
+      "title": "Tutorial",
+      "description": "Admin-published step-by-step sketch tutorial.",
+      "type": "object",
+      "properties": {
+        "titleEn": { "type": "string" },
+        "titleHi": { "type": "string" },
+        "category": { "type": "string" },
+        "difficulty": { "type": "string", "enum": ["beginner", "intermediate", "advanced"] },
+        "published": { "type": "boolean" },
+        "stepsJson": { "type": "string" },
+        "previewImageBase64": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["titleEn", "titleHi", "category", "difficulty", "published", "stepsJson", "createdBy", "createdAt", "updatedAt"]
+    },
+    "CategoryItem": {
+      "title": "CategoryItem",
+      "description": "Admin-managed tutorial category.",
+      "type": "object",
+      "properties": {
+        "nameEn": { "type": "string" },
+        "nameHi": { "type": "string" },
+        "active": { "type": "boolean" },
+        "sortOrder": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nameEn", "nameHi", "active", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "ContentReport": {
+      "title": "ContentReport",
+      "description": "User-submitted content or tutorial issue report for admin review.",
+      "type": "object",
+      "properties": {
+        "reporterUid": { "type": "string" },
+        "targetType": { "type": "string", "enum": ["tutorial", "ai_output", "other"] },
+        "targetId": { "type": "string" },
+        "reason": { "type": "string" },
+        "status": { "type": "string", "enum": ["open", "resolved", "dismissed"] },
+        "adminNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterUid", "targetType", "targetId", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "AppSettings": {
+      "title": "AppSettings",
+      "description": "Global application settings managed by owner/admin.",
+      "type": "object",
+      "properties": {
+        "announcementEn": { "type": "string" },
+        "announcementHi": { "type": "string" },
+        "defaultDifficulty": { "type": "string", "enum": ["beginner", "intermediate", "advanced"] },
+        "publicEnabled": { "type": "boolean" },
+        "updatedBy": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["announcementEn", "announcementHi", "defaultDifficulty", "publicEnabled", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles isolated per authenticated UID."
+    },
+    "/users/{userId}/drawings/{drawingId}": {
+      "schema": { "$ref": "#/entities/SavedDrawing" },
+      "description": "Private user saved drawings."
+    },
+    "/users/{userId}/progress/{tutorialId}": {
+      "schema": { "$ref": "#/entities/TutorialProgress" },
+      "description": "Private user tutorial step progress."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Server-verified administrator registry."
+    },
+    "/tutorials/{tutorialId}": {
+      "schema": { "$ref": "#/entities/Tutorial" },
+      "description": "Admin-published step-by-step sketch tutorials."
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/CategoryItem" },
+      "description": "Admin-managed sketch categories."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/ContentReport" },
+      "description": "User reports reviewed by admins."
+    },
+    "/app_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AppSettings" },
+      "description": "Global application configuration."
+    }
+  }
+}

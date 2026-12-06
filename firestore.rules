@@ -1,0 +1,328 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL PRIMITIVE HELPERS ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwnerEmail() {
+      return isSignedIn() &&
+             request.auth.token.email_verified == true &&
+             request.auth.token.email == 'sakina887317@gmail.com';
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        isOwnerEmail() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- ENTITY VALIDATION BLUEPRINTS ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.email is string && data.email.size() <= 160 &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             data.preferredLanguage in ['hi', 'en'] &&
+             data.drawingsCount is int && data.drawingsCount >= 0 && data.drawingsCount <= 100000 &&
+             data.tutorialsCompletedCount is int && data.tutorialsCompletedCount >= 0 && data.tutorialsCompletedCount <= 100000 &&
+             data.totalXp is int && data.totalXp >= 0 && data.totalXp <= 10000000 &&
+             data.blocked is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSavedDrawing(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             (!('tutorialId' in data) || (data.tutorialId is string && data.tutorialId.size() <= 128)) &&
+             (!('tutorialTitle' in data) || (data.tutorialTitle is string && data.tutorialTitle.size() <= 120)) &&
+             data.status in ['in_progress', 'completed'] &&
+             data.strokesJson is string && data.strokesJson.size() >= 2 && data.strokesJson.size() <= 600000 &&
+             (!('thumbnailBase64' in data) || (data.thumbnailBase64 is string && data.thumbnailBase64.size() <= 200000)) &&
+             data.strokeCount is int && data.strokeCount >= 0 && data.strokeCount <= 50000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTutorialProgress(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.tutorialId is string && data.tutorialId.size() >= 1 && data.tutorialId.size() <= 128 &&
+             data.tutorialTitle is string && data.tutorialTitle.size() >= 1 && data.tutorialTitle.size() <= 120 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+             data.difficulty in ['beginner', 'intermediate', 'advanced'] &&
+             data.currentStep is int && data.currentStep >= 1 && data.currentStep <= 50 &&
+             data.totalSteps is int && data.totalSteps >= 1 && data.totalSteps <= 50 &&
+             data.completed is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAdminRecord(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+             data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidTutorial(data) {
+      return data.titleEn is string && data.titleEn.size() >= 1 && data.titleEn.size() <= 120 &&
+             data.titleHi is string && data.titleHi.size() >= 1 && data.titleHi.size() <= 120 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+             data.difficulty in ['beginner', 'intermediate', 'advanced'] &&
+             data.published is bool &&
+             data.stepsJson is string && data.stepsJson.size() >= 2 && data.stepsJson.size() <= 400000 &&
+             (!('previewImageBase64' in data) || (data.previewImageBase64 is string && data.previewImageBase64.size() <= 200000)) &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCategory(data) {
+      return data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 60 &&
+             data.nameHi is string && data.nameHi.size() >= 1 && data.nameHi.size() <= 60 &&
+             data.active is bool &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidReport(data) {
+      return data.reporterUid is string && data.reporterUid.size() >= 1 && data.reporterUid.size() <= 128 &&
+             data.targetType in ['tutorial', 'ai_output', 'other'] &&
+             data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+             data.reason is string && data.reason.size() >= 3 && data.reason.size() <= 500 &&
+             data.status in ['open', 'resolved', 'dismissed'] &&
+             (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 500)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAppSettings(data) {
+      return data.announcementEn is string && data.announcementEn.size() <= 250 &&
+             data.announcementHi is string && data.announcementHi.size() <= 250 &&
+             data.defaultDifficulty in ['beginner', 'intermediate', 'advanced'] &&
+             data.publicEnabled is bool &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- COLLECTION RULES ---
+
+    // 1. User Profiles (PII isolated to owner & admin)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isSignedIn() && isAdmin();
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().blocked == false &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'email', 'preferredLanguage', 'drawingsCount', 'tutorialsCompletedCount', 'totalXp', 'blocked', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'photoUrl', 'preferredLanguage', 'drawingsCount', 'tutorialsCompletedCount', 'totalXp', 'blocked', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+                         isAdmin() ||
+                         (
+                           request.auth.uid == userId &&
+                           incoming().blocked == existing().blocked &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'preferredLanguage', 'drawingsCount', 'tutorialsCompletedCount', 'totalXp', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+
+      // 2. Private Saved Drawings Subcollection
+      match /drawings/{drawingId} {
+        allow get: if isSignedIn() && isValidId(drawingId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(drawingId) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == userId &&
+                         incoming().keys().hasAll(['userId', 'title', 'status', 'strokesJson', 'strokeCount', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'tutorialId', 'tutorialTitle', 'status', 'strokesJson', 'thumbnailBase64', 'strokeCount', 'createdAt', 'updatedAt']) &&
+                         isValidSavedDrawing(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidId(drawingId) &&
+                         request.auth.uid == userId &&
+                         isValidSavedDrawing(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'tutorialId', 'tutorialTitle', 'status', 'strokesJson', 'thumbnailBase64', 'strokeCount', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(drawingId) && request.auth.uid == userId;
+      }
+
+      // 3. Private Tutorial Progress Subcollection
+      match /progress/{tutorialId} {
+        allow get: if isSignedIn() && isValidId(tutorialId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(tutorialId) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == userId &&
+                         incoming().tutorialId == tutorialId &&
+                         incoming().keys().hasAll(['userId', 'tutorialId', 'tutorialTitle', 'category', 'difficulty', 'currentStep', 'totalSteps', 'completed', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'tutorialId', 'tutorialTitle', 'category', 'difficulty', 'currentStep', 'totalSteps', 'completed', 'createdAt', 'updatedAt']) &&
+                         isValidTutorialProgress(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidId(tutorialId) &&
+                         request.auth.uid == userId &&
+                         isValidTutorialProgress(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().tutorialId == existing().tutorialId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['tutorialTitle', 'category', 'difficulty', 'currentStep', 'totalSteps', 'completed', 'updatedAt']);
+
+        allow delete: if isSignedIn() && isValidId(tutorialId) && request.auth.uid == userId;
+      }
+    }
+
+    // 4. Server-Verified Admin Registry (Never writable by regular users)
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isSignedIn() && isAdmin();
+      allow create: if isSignedIn() &&
+                       isValidId(adminUid) &&
+                       isAdmin() &&
+                       incoming().uid == adminUid &&
+                       incoming().keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt']) &&
+                       incoming().keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt']) &&
+                       isValidAdminRecord(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(adminUid) &&
+                       isAdmin() &&
+                       isValidAdminRecord(incoming()) &&
+                       incoming().uid == existing().uid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['email', 'grantedBy']);
+      allow delete: if isSignedIn() && isValidId(adminUid) && isAdmin();
+    }
+
+    // 5. Shared Admin-Published Sketch Tutorials
+    match /tutorials/{tutorialId} {
+      allow get: if isSignedIn() && isValidId(tutorialId) && (existing().published == true || isAdmin());
+      allow list: if isSignedIn() && (existing().published == true || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(tutorialId) &&
+                       isAdmin() &&
+                       incoming().keys().hasAll(['titleEn', 'titleHi', 'category', 'difficulty', 'published', 'stepsJson', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['titleEn', 'titleHi', 'category', 'difficulty', 'published', 'stepsJson', 'previewImageBase64', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       isValidTutorial(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(tutorialId) &&
+                       isAdmin() &&
+                       isValidTutorial(incoming()) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['titleEn', 'titleHi', 'category', 'difficulty', 'published', 'stepsJson', 'previewImageBase64', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(tutorialId) && isAdmin();
+    }
+
+    // 6. Admin-Managed Categories
+    match /categories/{categoryId} {
+      allow get: if isSignedIn() && isValidId(categoryId) && (existing().active == true || isAdmin());
+      allow list: if isSignedIn() && (existing().active == true || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(categoryId) &&
+                       isAdmin() &&
+                       incoming().keys().hasAll(['nameEn', 'nameHi', 'active', 'sortOrder', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['nameEn', 'nameHi', 'active', 'sortOrder', 'createdAt', 'updatedAt']) &&
+                       isValidCategory(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(categoryId) &&
+                       isAdmin() &&
+                       isValidCategory(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['nameEn', 'nameHi', 'active', 'sortOrder', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(categoryId) && isAdmin();
+    }
+
+    // 7. User Content Reports (Admin reviewed)
+    match /reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && (existing().reporterUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().reporterUid == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       incoming().reporterUid == request.auth.uid &&
+                       incoming().status == 'open' &&
+                       !('adminNote' in incoming()) &&
+                       incoming().keys().hasAll(['reporterUid', 'targetType', 'targetId', 'reason', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['reporterUid', 'targetType', 'targetId', 'reason', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidReport(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       isAdmin() &&
+                       isValidReport(incoming()) &&
+                       incoming().reporterUid == existing().reporterUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(reportId) && isAdmin();
+    }
+
+    // 8. Global App Settings (Admin writable, publicEnabled readable by signed-in users)
+    match /app_settings/{settingId} {
+      allow get: if isSignedIn() && isValidId(settingId) && (existing().publicEnabled == true || isAdmin());
+      allow list: if isSignedIn() && (existing().publicEnabled == true || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(settingId) &&
+                       isAdmin() &&
+                       incoming().keys().hasAll(['announcementEn', 'announcementHi', 'defaultDifficulty', 'publicEnabled', 'updatedBy', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['announcementEn', 'announcementHi', 'defaultDifficulty', 'publicEnabled', 'updatedBy', 'updatedAt']) &&
+                       isValidAppSettings(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(settingId) &&
+                       isAdmin() &&
+                       isValidAppSettings(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['announcementEn', 'announcementHi', 'defaultDifficulty', 'publicEnabled', 'updatedBy', 'updatedAt']);
+
+      allow delete: if false;
+    }
+  }
+}
